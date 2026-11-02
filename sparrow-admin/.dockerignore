@@ -1,0 +1,22 @@
+# sparrow-admin 构建上下文专用 .dockerignore
+# 注意：构建上下文是 ./sparrow-admin 目录
+
+# Maven 编译产物 - 只保留打好的 JAR
+target/*
+!target/sparrow-admin.jar
+
+# 源码（不需要，因为 JAR 已经打好了）
+src/main/java/
+src/test/
+
+# 保留 src/main/resources 下的 3 个 yml 配置文件（Dockerfile 会复制它们）
+# 所以这里不要排除 src/main/resources
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 日志
+logs/
+*.log

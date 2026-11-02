@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "sparrow-scheduler.fullname" . }}-application
+  labels:
+    {{- include "sparrow-scheduler.labels" . | nindent 4 }}
+data:
+  # 通过 SPRING_CONFIG_ADDITIONAL_LOCATION=file:/app/config/ 让 Spring Boot 合并此文件
+  application-override.yml: |
+    {{- toYaml .Values.applicationConfig | nindent 4 }}

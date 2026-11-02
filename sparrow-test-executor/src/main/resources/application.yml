@@ -1,0 +1,47 @@
+server:
+  port: 9999
+
+spring:
+  application:
+    name: sparrow-test-executor
+
+# 执行器SDK配置
+sparrow:
+  executor:
+    # 调度中心地址
+    admin-address: http://localhost:8090
+    # 执行器应用名称
+    app-name: test-executor
+    # 执行器HTTP端口
+    port: 9999
+    # 权重
+    weight: 1
+    # 启用注解扫描
+    job-scan-enabled: true
+    # 心跳间隔（毫秒）
+    heartbeat-interval: 10000
+    # 线程池配置
+    core-pool-size: 4
+    max-pool-size: 8
+    queue-capacity: 200
+    # 默认执行超时（秒）
+    default-timeout: 60
+
+# 测试场景配置
+test:
+  scenario:
+    # 调度中心地址
+    admin-url: http://localhost:8080
+    # 管理员账号
+    admin-username: admin
+    admin-password: 123456
+    # 执行器回调地址（供调度中心回调）
+    executor-callback-url: http://localhost:9999
+
+logging:
+  level:
+    com.sparrow.scheduler: INFO
+    com.sparrow.scheduler.sdk: DEBUG
+    com.sparrow.scheduler.test: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"

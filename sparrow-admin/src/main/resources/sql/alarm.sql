@@ -1,0 +1,50 @@
+-- 告警配置表
+CREATE TABLE IF NOT EXISTS `alarm_config` (
+    `config_id` BIGINT NOT NULL COMMENT '配置ID',
+    `config_name` VARCHAR(100) NOT NULL COMMENT '配置名称',
+    `channel` VARCHAR(50) NOT NULL COMMENT '告警渠道：DINGTALK/EMAIL',
+    `scenario` VARCHAR(50) NOT NULL COMMENT '告警场景：TASK_FAILURE/TASK_TIMEOUT/EXECUTOR_OFFLINE/DEAD_MESSAGE',
+    `target_type` VARCHAR(20) NOT NULL COMMENT '关联类型：TASK/EXECUTOR_APP/GLOBAL',
+    `target_id` BIGINT NOT NULL DEFAULT 0 COMMENT '关联ID',
+    `webhook_url` VARCHAR(500) DEFAULT NULL COMMENT '钉钉Webhook URL',
+    `secret` VARCHAR(200) DEFAULT NULL COMMENT '钉钉加签密钥',
+    `at_mobiles` VARCHAR(500) DEFAULT NULL COMMENT '钉钉@成员手机号，逗号分隔',
+    `email_to` VARCHAR(500) DEFAULT NULL COMMENT '邮件收件人，逗号分隔',
+    `email_cc` VARCHAR(500) DEFAULT NULL COMMENT '邮件抄送，逗号分隔',
+    `email_subject` VARCHAR(200) DEFAULT NULL COMMENT '邮件主题前缀',
+    `silence_period` INT NOT NULL DEFAULT 300 COMMENT '静默期（秒）',
+    `enabled` TINYINT NOT NULL DEFAULT 1 COMMENT '是否启用：0-禁用, 1-启用',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除, 1-已删除',
+    PRIMARY KEY (`config_id`),
+    KEY `idx_scenario` (`scenario`),
+    KEY `idx_channel` (`channel`),
+    KEY `idx_target` (`target_type`, `target_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='告警配置表';
+
+-- 告警记录表
+CREATE TABLE IF NOT EXISTS `alarm_record` (
+    `record_id` BIGINT NOT NULL COMMENT '记录ID',
+    `config_id` BIGINT DEFAULT NULL COMMENT '告警配置ID',
+    `channel` VARCHAR(50) NOT NULL COMMENT '告警渠道',
+    `scenario` VARCHAR(50) NOT NULL COMMENT '告警场景',
+    `target_type` VARCHAR(20) NOT NULL COMMENT '关联类型',
+    `target_id` BIGINT NOT NULL DEFAULT 0 COMMENT '关联ID',
+    `title` VARCHAR(200) NOT NULL COMMENT '告警标题',
+    `content` TEXT COMMENT '告警内容',
+    `level` VARCHAR(20) DEFAULT NULL COMMENT '告警级别：INFO/WARN/ERROR',
+    `status` TINYINT NOT NULL DEFAULT 0 COMMENT '状态：0-待发送, 1-已发送, 2-失败, 3-抑制, 4-恢复',
+    `error_msg` VARCHAR(1000) DEFAULT NULL COMMENT '错误信息',
+    `recover_record_id` BIGINT DEFAULT NULL COMMENT '恢复通知ID',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除, 1-已删除',
+    PRIMARY KEY (`record_id`),
+    KEY `idx_config` (`config_id`),
+    KEY `idx_scenario` (`scenario`),
+    KEY `idx_channel` (`channel`),
+    KEY `idx_target` (`target_type`, `target_id`),
+    KEY `idx_status` (`status`),
+    KEY `idx_create_time` (`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='告警记录表';

@@ -1,0 +1,354 @@
+# ============================================================
+# Sparrow Scheduler - 一键部署 docker-compose.yml
+# ============================================================
+# 包含服务：
+#   1. mysql              - MySQL 8.0（持久化 + 自动初始化 SQL）
+#   2. redis              - Redis 7（持久化）
+#   3. sparrow-admin      - 调度中心后端（Spring Boot，端口 8080）
+#   4. sparrow-admin-web  - 前端管理后台（Nginx，端口 3000，反代 /api 到后端）
+#   5. prometheus         - 时序数据库（端口 9090，抓取后端 /actuator/prometheus）
+#   6. grafana            - 监控可视化（端口 3001，自带 3 块预置 Dashboard）
+#   7. sparrow-test-exec  - 测试执行器（默认不启动，加 --profile test 才启动）
+#
+# 前置步骤（必须先做）：
+#   Step 1. 构建 Java JAR：
+#       在项目根目录执行：
+#           mvn clean package -DskipTests
+#       （确保 sparrow-admin/target/sparrow-admin.jar 和 sparrow-test-executor/target/*.jar 存在）
+#
+#   Step 2. 前端 dist 目录：
+#       项目已自带预构建的 dist/，无需额外操作；
+#       若前端代码有改动，需要先执行：
+#           cd sparrow-admin-web && npm install && npm run build
+#
+# 使用方式：
+#   # 启动全部核心服务（MySQL + Redis + 后端 + 前端 + Prometheus + Grafana）
+#   docker compose up -d
+#
+#   # 启动 + 测试执行器
+#   docker compose --profile test up -d
+#
+#   # 仅构建镜像
+#   docker compose build
+#
+#   # 停止并删除所有容器（保留数据卷）
+#   docker compose down
+#
+#   # 停止并删除所有容器 + 删除数据卷（⚠️ 清空数据库）
+#   docker compose down -v
+#
+# 访问：
+#   前端：     http://localhost:3000    （admin / 123456）
+#   后端API：  http://localhost:8080/api/**
+#   健康检查： http://localhost:8080/actuator/health
+#   Swagger：  http://localhost:8080/swagger-ui.html
+#   Prometheus: http://localhost:9090
+#   Grafana：  http://localhost:3001  （admin / admin 首次登录强制改密）
+# ============================================================
+
+services:
+  # ============================================================
+  # 1. MySQL 8.0
+  # ============================================================
+  mysql:
+    image: mysql:8.0.36
+    container_name: sparrow-mysql
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root123}
+      MYSQL_DATABASE: sparrow_scheduler
+      MYSQL_USER: ${DB_USERNAME:-sparrow}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-sparrow123}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --default-authentication-plugin=mysql_native_password
+      - --lower-case-table-names=1
+      - --max-connections=500
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      # MySQL 数据持久化
+      - mysql_data:/var/lib/mysql
+      # 自动执行初始化 SQL（容器首次启动时执行，已有数据则跳过）
+      - ./sparrow-admin/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./sparrow-admin/src/main/resources/sql/alarm.sql:/docker-entrypoint-initdb.d/02-alarm.sql:ro
+    networks:
+      - sparrow-net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${DB_ROOT_PASSWORD:-root123}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ============================================================
+  # 2. Redis 7
+  # ============================================================
+  redis:
+    image: redis:7.2-alpine
+    container_name: sparrow-redis
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+    # ⚠️ 关键修复：密码为空时完全不输出 --requirepass 参数
+    # 用法：${VAR:+--flag $VAR} → VAR 非空才展开 "--flag <值>"，为空时整个不输出，避免参数错位
+    command:
+      - sh
+      - -c
+      - "redis-server --appendonly yes ${REDIS_PASSWORD:+--requirepass $REDIS_PASSWORD} --maxmemory 512mb --maxmemory-policy allkeys-lru"
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - sparrow-net
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "if [ -n \"${REDIS_PASSWORD:-}\" ]; then redis-cli -a \"$REDIS_PASSWORD\" ping; else redis-cli ping; fi || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ============================================================
+  # 3. sparrow-admin - 调度中心后端
+  # ============================================================
+  sparrow-admin:
+    build:
+      context: ./sparrow-admin
+      dockerfile: Dockerfile
+    image: local/sparrow-admin:latest
+    # ⚠️ 关键：本地构建的镜像，强制使用 build，不要去远程仓库拉取
+    # 避免镜像加速器对不存在的镜像返回 403 导致一直卡在 Pulling
+    pull_policy: build
+    container_name: sparrow-admin
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: ${JAVA_OPTS:- -Xms512m -Xmx1024m -XX:+UseG1GC}
+      SPRING_PROFILES_ACTIVE: prod
+      # 数据库（通过 docker compose 内部网络访问 mysql 服务名，不走 127.0.0.1）
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-sparrow}
+      DB_PASSWORD: ${DB_PASSWORD:-sparrow123}
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # 强制 Spring Boot 监听容器内 8080，端口映射才对得上
+      SERVER_PORT: "8080"
+      # JWT（⚠️ 必须通过 .env 注入真实随机字符串，禁止使用默认值）
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400}
+      # 调度中心对外地址（延时消息回调/执行器回调需要能访问到的地址）
+      SPARROW_ADMIN_ADDRESS: ${SPARROW_ADMIN_ADDRESS:-http://localhost:8080}
+      # 初始管理员账号（仅首次启动生效）
+      INIT_ADMIN_USERNAME: ${INIT_ADMIN_USERNAME:-admin}
+      INIT_ADMIN_PASSWORD: ${INIT_ADMIN_PASSWORD:-CHANGE-ME-FIRST-LOGIN}
+      # 邮件告警（⚠️ 无真实 SMTP 时全部留空，mail 健康检查已禁用）
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SSL: ${MAIL_SSL:-false}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
+    ports:
+      - "${ADMIN_PORT:-8080}:8080"
+    volumes:
+      # 日志持久化
+      - admin_logs:/app/logs
+      # 如需覆盖默认配置，取消注释下面一行，将自定义配置放在 ./config/admin/
+      # - ./config/admin:/app/config
+    networks:
+      - sparrow-net
+    healthcheck:
+      # 使用 Spring Boot 3 的 Liveness 存活探针：只检查应用本身是否活着
+      # 不把 DB/Redis/Mail 等外部依赖健康状态计算进来（避免邮件配置占位导致整体 DOWN）
+      # 详细健康状态仍可访问 /actuator/health?details=true 查看
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health/liveness"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+
+  # ============================================================
+  # 4. sparrow-admin-web - 前端管理后台（Nginx）
+  # ============================================================
+  sparrow-admin-web:
+    build:
+      context: ./sparrow-admin-web
+      dockerfile: Dockerfile
+    image: local/sparrow-admin-web:latest
+    pull_policy: build
+    container_name: sparrow-admin-web
+    restart: unless-stopped
+    depends_on:
+      sparrow-admin:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    volumes:
+      # 如需自定义 Nginx 配置，取消注释下面一行
+      # - ./config/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - web_logs:/var/log/nginx
+    networks:
+      - sparrow-net
+    healthcheck:
+      # ⚠️ 必须用 127.0.0.1 而非 localhost：
+      # alpine 的 wget 解析 localhost 时优先尝试 IPv6 [::1]，但 nginx 只监听 IPv4 0.0.0.0:3000，
+      # 会导致 "Connection refused" 误报 unhealthy（实际服务正常）
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ============================================================
+  # 5. Prometheus - 时序数据库（抓取 /actuator/prometheus）
+  # ============================================================
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: sparrow-prometheus
+    restart: unless-stopped
+    depends_on:
+      - sparrow-admin
+    environment:
+      TZ: Asia/Shanghai
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+      - "--web.enable-admin-api"
+    ports:
+      - "${PROM_PORT:-9090}:9090"
+    volumes:
+      # 自定义 Prometheus 抓取配置（sparrow-admin 目标）
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # 时序数据持久化（保留 15 天）
+      - prometheus_data:/prometheus
+    networks:
+      - sparrow-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ============================================================
+  # 6. Grafana - 监控可视化（预置 3 块 Dashboard）
+  # ============================================================
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: sparrow-grafana
+    restart: unless-stopped
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      # 首次登录默认账号（生产请改密或通过环境变量覆盖）
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      # 匿名访问（方便本地调试；生产关闭）
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # 面板自动刷新允许的最小间隔
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: "5s"
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      # Grafana 持久化（用户配置/修改过的面板等）
+      - grafana_data:/var/lib/grafana
+      # 自动创建 Prometheus 数据源
+      - ./docker/grafana/datasources/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      # 自动导入 Sparrow 预置 3 块 Dashboard
+      - ./docker/grafana/dashboards/dashboard.yml:/etc/grafana/provisioning/dashboards/dashboard.yml:ro
+      - ./docker/grafana/dashboards/delay-message.json:/etc/grafana/provisioning/dashboards/delay-message.json:ro
+      - ./docker/grafana/dashboards/task-scheduler.json:/etc/grafana/provisioning/dashboards/task-scheduler.json:ro
+      - ./docker/grafana/dashboards/executor-health.json:/etc/grafana/provisioning/dashboards/executor-health.json:ro
+    networks:
+      - sparrow-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ============================================================
+  # 7. sparrow-test-executor - 测试执行器（默认不启动）
+  #    使用：docker compose --profile test up -d
+  # ============================================================
+  sparrow-test-exec:
+    build:
+      context: ./sparrow-test-executor
+      dockerfile: Dockerfile
+    image: local/sparrow-test-executor:latest
+    pull_policy: build
+    container_name: sparrow-test-executor
+    restart: unless-stopped
+    profiles: ["test"]
+    depends_on:
+      sparrow-admin:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: -Xms256m -Xmx512m
+      # 调度中心地址（容器内通过服务名访问）
+      SPARROW_EXECUTOR_ADMIN_ADDRESS: http://sparrow-admin:8080
+      SPARROW_EXECUTOR_APP_NAME: test-executor
+      SPARROW_EXECUTOR_PORT: 9999
+      SPARROW_EXECUTOR_HEARTBEAT_INTERVAL: 10000
+    ports:
+      - "9999:9999"
+    volumes:
+      - executor_logs:/app/logs
+    networks:
+      - sparrow-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9999/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+# ============================================================
+# 共享网络
+# ============================================================
+networks:
+  sparrow-net:
+    driver: bridge
+    name: sparrow-net
+
+# ============================================================
+# 命名数据卷（持久化）
+#   查看：docker volume ls
+#   删除：docker volume rm sparrow-scheduler_mysql_data 等
+# ============================================================
+volumes:
+  mysql_data:
+    name: sparrow-mysql-data
+  redis_data:
+    name: sparrow-redis-data
+  admin_logs:
+    name: sparrow-admin-logs
+  web_logs:
+    name: sparrow-web-logs
+  executor_logs:
+    name: sparrow-executor-logs
+  prometheus_data:
+    name: sparrow-prometheus-data
+  grafana_data:
+    name: sparrow-grafana-data

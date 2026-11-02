@@ -1,0 +1,27 @@
+apiVersion: v2
+name: sparrow-scheduler
+description: Sparrow Scheduler - 分布式调度与延时消息平台 (K8s Helm Chart)
+type: application
+
+# Chart 版本（每次 Chart 变更 +1）
+version: 0.1.0
+
+# 应用版本（与 Sparrow Scheduler 发布版本保持一致）
+appVersion: "1.0.0"
+
+home: https://github.com/sparrow-scheduler/sparrow-scheduler
+sources:
+  - https://github.com/sparrow-scheduler/sparrow-scheduler
+maintainers:
+  - name: Sparrow Scheduler Team
+    email: sparrow-team@example.com
+keywords:
+  - scheduler
+  - delayed-message
+  - job-scheduler
+  - cron
+  - time-wheel
+annotations:
+  # 元信息，方便 Helm UI 展示
+  category: middleware
+  licenses: Apache-2.0

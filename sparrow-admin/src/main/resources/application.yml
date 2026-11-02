@@ -1,0 +1,116 @@
+server:
+  port: 8090
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: sparrow-scheduler
+  profiles:
+    active: dev
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/sparrow_scheduler?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    type: com.zaxxer.hikari.HikariDataSource
+    hikari:
+      minimum-idle: 5
+      maximum-pool-size: 20
+      idle-timeout: 30000
+      connection-timeout: 20000
+      max-lifetime: 1800000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: 0
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1ms
+  flyway:
+    # schema.sql 已通过 MySQL docker-entrypoint-initdb.d 初始化了全部表结构（含 trace_id），
+    # 将其标记为 V2 基线（V2=add trace_id 已包含在 schema.sql 中），Flyway 只执行 V3/V4 增量迁移
+    baseline-on-migrate: true
+    baseline-version: 2
+    locations: classpath:db/migration
+    table: flyway_schema_history
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*.xml
+  type-aliases-package: com.sparrow.scheduler.entity,com.sparrow.scheduler.admin.entity
+  global-config:
+    banner: false
+    db-config:
+      table-underline: true
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: always
+    metrics:
+      enabled: true
+    prometheus:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    export:
+      prometheus:
+        enabled: true
+
+logging:
+  level:
+    com.sparrow.scheduler: DEBUG
+    org.springframework: INFO
+    com.baomidou.mybatisplus: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{traceId:-}] %-5level %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{traceId:-}] %-5level %logger{36} - %msg%n"
+  file:
+    path: logs
+    name: sparrow-scheduler.log
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 30
+      total-size-cap: 1GB
+
+sparrow:
+  scheduler:
+    executor-id: default-executor
+    executor-name: DefaultExecutor
+    admin-address: http://localhost:8090
+    heartbeat-interval: 10000
+  security:
+    jwt:
+      # JWT 密钥：必须通过 JWT_SECRET 环境变量注入，禁止硬编码真实值
+      # 生成方式：python -c "import secrets; print(secrets.token_hex(32))"
+      secret: ${JWT_SECRET:CHANGE-ME-IN-PRODUCTION-REQUIRED-64-HEX-CHARS-abcdef1234567890}
+      # Token 有效期（秒），默认 24 小时
+      expiration: ${JWT_EXPIRATION:86400}
+      # Token 前缀
+      header: Authorization
+      # Token 前缀字符串
+      token-prefix: Bearer
+    # 初始管理员账号（仅首次启动、数据库无 admin 用户时生效）
+    init:
+      username: ${INIT_ADMIN_USERNAME:admin}
+      password: ${INIT_ADMIN_PASSWORD:CHANGE-ME-FIRST-LOGIN}
+      role: ADMIN

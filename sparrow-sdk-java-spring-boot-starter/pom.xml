@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.sparrow</groupId>
+        <artifactId>sparrow-scheduler</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>sparrow-sdk-java-spring-boot-starter</artifactId>
+    <packaging>jar</packaging>
+    <name>Sparrow Scheduler SDK - Java Spring Boot Starter</name>
+    <description>提供 @SparrowDelay 声明式注解，通过 AOP 自动向 Sparrow Scheduler 提交延时消息；
+                 同时提供编程式客户端 DelayMessageClient（HMAC签名 + trace_id）。</description>
+
+    <properties>
+        <auto-service.version>1.1.1</auto-service.version>
+    </properties>
+
+    <dependencies>
+        <!-- 复用 Sparrow 的公共工具（Snowflake/HMAC/签名可扩展） -->
+        <dependency>
+            <groupId>com.sparrow</groupId>
+            <artifactId>sparrow-common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- Spring Boot Starter 基础 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+        <!-- 配置自动提示元数据 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!-- AOP（拦截 @SparrowDelay 注解方法） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+        <!-- RestTemplate / Jackson (Spring Boot 自带 Web 已经有；这里只需要最小集) -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+
+        <!-- 编译期生成 auto-configuration metadata（可选，用于 IDE 自动补全） -->
+        <dependency>
+            <groupId>com.google.auto.service</groupId>
+            <artifactId>auto-service-annotations</artifactId>
+            <version>${auto-service.version}</version>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- Test -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>

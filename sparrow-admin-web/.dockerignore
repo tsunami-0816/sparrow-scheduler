@@ -1,0 +1,28 @@
+# sparrow-admin-web 构建上下文专用 .dockerignore
+# 注意：构建上下文是 ./sparrow-admin-web 目录
+
+# Node 依赖（已构建到 dist/，所以忽略）
+node_modules/
+
+# 源码（dist/ 已包含产物）
+src/
+public/
+index.html
+vite.config.js
+*.config.js
+*.config.ts
+*.d.ts
+package.json
+package-lock.json
+
+# 保留 dist/（Dockerfile 需要复制）
+# 保留 nginx.conf 和 Dockerfile
+# （这两个默认不会被忽略，所以不用特别写）
+
+# IDE
+.idea/
+.vscode/
+
+# 日志 & 临时
+*.log
+.DS_Store

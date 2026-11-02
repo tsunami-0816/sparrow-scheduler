@@ -1,0 +1,14 @@
+# sparrow-test-executor 构建上下文专用 .dockerignore
+# 构建上下文：./sparrow-test-executor
+
+target/*
+!target/sparrow-test-executor.jar
+
+src/main/java/
+src/test/
+
+.idea/
+.vscode/
+*.iml
+logs/
+*.log

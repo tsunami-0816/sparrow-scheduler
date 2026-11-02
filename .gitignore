@@ -1,0 +1,57 @@
+# ============================================================
+# Sparrow Scheduler - Git Ignore
+# ============================================================
+
+# ---------- 敏感配置 ----------
+.env
+.env.local
+.env.*.local
+
+# ---------- Java / Maven ----------
+target/
+*.jar
+*.class
+.mvn/
+mvnw
+mvnw.cmd
+.settings/
+.project
+.classpath
+.idea/
+*.iml
+
+# ---------- Node.js / Vue ----------
+node_modules/
+sparrow-admin-web/dist/
+sparrow-admin-web/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------- IDE ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+ehthumbs.db
+
+# ---------- 运行时产物 ----------
+logs/
+*.log
+admin_logs/
+executor_logs/
+web_logs/
+
+# ---------- Docker ----------
+docker-compose.override.yml
+
+# ---------- 临时文件 ----------
+*.tmp
+*.bak
+*.old

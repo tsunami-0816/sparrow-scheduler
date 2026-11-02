@@ -1,0 +1,111 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sparrow-scheduler.fullname" . }}
+  labels:
+    {{- include "sparrow-scheduler.labels" . | nindent 4 }}
+spec:
+  # -- 只有当 autoscaling.enabled=false 时才显式设置 replicas，否则由 HPA 管理（避免 Helm 每次 apply 覆盖回 replicaCount）
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "sparrow-scheduler.selectorLabels" . | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "sparrow-scheduler.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "sparrow-scheduler.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      # -- 滚动发布时等待已有的调度任务回调完成（graceful）
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: {{ .Chart.Name }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          livenessProbe:
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
+          env:
+            # -- 与 application.yml 中的 ${SPARROW_DATASOURCE_*} / ${SPARROW_REDIS_*} 对应
+            - name: HOSTNAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: SPRING_PROFILES_ACTIVE
+              value: "prod"
+            - name: JAVA_OPTS
+              value: {{ .Values.jvmOpts | quote }}
+            - name: SPARROW_DATASOURCE_URL
+              value: {{ .Values.external.mysql.url | quote }}
+            - name: SPARROW_DATASOURCE_USERNAME
+              value: {{ .Values.external.mysql.username | quote }}
+            - name: SPARROW_DATASOURCE_PASSWORD
+              value: {{ .Values.external.mysql.password | quote }}
+            - name: SPARROW_REDIS_HOST
+              value: {{ .Values.external.redis.host | quote }}
+            - name: SPARROW_REDIS_PORT
+              value: {{ .Values.external.redis.port | quote }}
+            - name: SPARROW_REDIS_PASSWORD
+              value: {{ .Values.external.redis.password | quote }}
+            # -- 让 Spring Boot 加载 /app/config/application-override.yml
+            - name: SPRING_CONFIG_ADDITIONAL_LOCATION
+              value: "file:/app/config/"
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if .Values.envFromSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.envFromSecret }}
+          {{- end }}
+          volumeMounts:
+            - name: application-config
+              mountPath: /app/config
+              readOnly: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: [ "sh", "-c", "sleep 30" ]
+      volumes:
+        - name: application-config
+          configMap:
+            name: {{ include "sparrow-scheduler.fullname" . }}-application
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

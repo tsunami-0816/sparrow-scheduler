@@ -1,0 +1,36 @@
+# ============================================================
+# Sparrow Scheduler - Prometheus 抓取配置
+# 抓取目标：
+#   1. sparrow-admin（Spring Boot Actuator /actuator/prometheus）
+# ============================================================
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: sparrow-local
+
+# 告警规则（暂未启用）
+# rule_files:
+#   - "alerting/*.yml"
+
+scrape_configs:
+  # ---- 调度中心后端（Spring Boot Micrometer） ----
+  - job_name: "sparrow-admin"
+    metrics_path: "/actuator/prometheus"
+    scrape_interval: 10s
+    static_configs:
+      # docker compose 内部网络，直接用服务名:端口访问
+      - targets: ["sparrow-admin:8080"]
+        labels:
+          application: "sparrow-scheduler"
+          component: "admin"
+
+  # ---- 可选：Redis 指标（需 redis_exporter；当前未启用，用户按需自行增加） ----
+  # - job_name: "redis"
+  #   static_configs:
+  #     - targets: ["redis-exporter:9121"]
+
+  # ---- 可选：MySQL 指标（需 mysqld_exporter；当前未启用） ----
+  # - job_name: "mysql"
+  #   static_configs:
+  #     - targets: ["mysqld-exporter:9104"]

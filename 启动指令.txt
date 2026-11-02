@@ -1,0 +1,41 @@
+# 0. 进入项目目录
+cd d:\lg\project\SparrowScheduler
+
+# 1. （可选）自定义参数：复制 .env.example → .env，修改端口/密码/JWT密钥
+# copy .env.example .env
+
+# 2. Maven 打包（必须，Dockerfile 会复制打好的 JAR）
+mvn clean package -DskipTests
+
+# 3. 一键部署（构建镜像+拉公共镜像+启动4个服务）
+docker compose up -d
+
+# 4. 查看状态（全部显示 healthy 即完成）
+docker compose ps
+
+# 5. 查看实时日志
+docker compose logs -f sparrow-admin
+
+
+# 停止所有服务（保留数据库/Redis数据）
+docker compose down
+
+# 停止并清空所有数据（⚠️ 数据库会被清空！）
+docker compose down -v
+
+# 重新构建并启动（更新了代码/配置文件后）
+mvn clean package -DskipTests
+docker compose up -d --build sparrow-admin
+
+# 只重启后端（不重新构建）
+docker compose restart sparrow-admin
+
+# 进入容器内部调试
+docker compose exec mysql mysql -usparrow -psparrow123 sparrow_scheduler    # 连数据库
+docker compose exec redis redis-cli                                           # 连 Redis
+docker compose exec sparrow-admin sh                                          # 进后端容器 shell
+
+# 查看各服务日志
+docker compose logs -f sparrow-admin      # 后端
+docker compose logs -f sparrow-mysql      # MySQL
+docker compose logs -f sparrow-admin-web  # 前端 Nginx
