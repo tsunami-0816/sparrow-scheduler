@@ -14,6 +14,11 @@
             <el-option label="执行中" :value="0" />
             <el-option label="成功" :value="1" />
             <el-option label="失败" :value="2" />
+            <el-option label="超时" :value="3" />
+            <el-option label="重试中" :value="4" />
+            <el-option label="跳过" :value="5" />
+            <el-option label="丢弃" :value="6" />
+            <el-option label="重试耗尽" :value="7" />
           </el-select>
         </el-form-item>
         <el-form-item label="触发时间">
@@ -98,7 +103,7 @@
         <template #operation="{ row }">
           <el-button type="primary" link @click="handleViewDetail(row)">详情</el-button>
           <el-button 
-            v-if="row.status === 2" 
+            v-if="isRerunnable(row)" 
             type="warning" 
             link 
             @click="handleRerun(row)"
@@ -166,7 +171,7 @@
       </div>
       <template #footer>
         <el-button 
-          v-if="currentLog && currentLog.status === 2" 
+          v-if="currentLog && isRerunnable(currentLog)" 
           type="warning" 
           @click="handleRerun(currentLog)"
         >
@@ -206,7 +211,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, RefreshRight } from '@element-plus/icons-vue'
 import { PaginationTable } from '@/components'
-import { getLogList, getLogDetail, rerunLog, batchRerunLogs } from '@/api/task'
+import { getTaskList, getLogList, getLogDetail, rerunLog, batchRerunLogs } from '@/api/task'
 
 // ==================== 基础数据 ====================
 const loading = ref(false)
@@ -231,29 +236,42 @@ const rerunLoading = ref(false)
 const currentLog = ref(null)
 const rerunLogs = ref([])
 
-// 任务名称映射（模拟，实际应从后端获取）
-const taskNameMap = {
-  1: '数据同步任务',
-  2: '缓存刷新任务',
-  3: '报表生成任务'
-}
+// 任务名称映射（从后端任务列表加载）
+const taskNameMap = ref({})
+
+// 可重跑的状态：失败、超时、重试耗尽
+const RERUNNABLE_STATUS = [2, 3, 7]
 
 // ==================== 工具函数 ====================
 
 // 获取任务名称
 const getTaskName = (taskId) => {
-  return taskNameMap[taskId] || `任务${taskId}`
+  return taskNameMap.value[taskId] || '-'
+}
+
+// 是否可重跑
+const isRerunnable = (row) => {
+  return RERUNNABLE_STATUS.includes(row.status)
 }
 
 // 获取状态标签
 const getStatusTag = (status) => {
-  const tags = { 0: 'info', 1: 'success', 2: 'danger' }
+  const tags = { 0: 'info', 1: 'success', 2: 'danger', 3: 'warning', 4: 'warning', 5: 'info', 6: 'info', 7: 'danger' }
   return tags[status] || 'info'
 }
 
 // 获取状态文本
 const getStatusText = (status) => {
-  const texts = { 0: '执行中', 1: '成功', 2: '失败' }
+  const texts = {
+    0: '执行中',
+    1: '成功',
+    2: '失败',
+    3: '超时',
+    4: '重试中',
+    5: '跳过',
+    6: '丢弃',
+    7: '重试耗尽'
+  }
   return texts[status] || '未知'
 }
 
@@ -292,49 +310,27 @@ const loadData = async () => {
       total.value = data.total || 0
     }
   } catch (e) {
-    loadMockData()
+    tableData.value = []
+    total.value = 0
+    ElMessage.error('获取执行日志失败')
   } finally {
     loading.value = false
   }
 }
 
-// 模拟数据
-const loadMockData = () => {
-  tableData.value = [
-    {
-      logId: 1001, taskId: 1, executorAddress: '192.168.1.100:8080',
-      triggerTime: '2024-03-15 10:00:00', finishTime: '2024-03-15 10:00:05',
-      costMs: 5230, status: 1, result: '同步成功，共处理1000条数据',
-      shardIndex: 0, shardTotal: 1
-    },
-    {
-      logId: 1002, taskId: 2, executorAddress: '192.168.1.101:8080',
-      triggerTime: '2024-03-15 10:00:00', finishTime: '2024-03-15 10:00:03',
-      costMs: 3100, status: 1, result: '缓存刷新成功',
-      shardIndex: 1, shardTotal: 3
-    },
-    {
-      logId: 1003, taskId: 2, executorAddress: '192.168.1.102:8080',
-      triggerTime: '2024-03-15 10:00:00', finishTime: '2024-03-15 10:00:04',
-      costMs: 4200, status: 2, errorMsg: '连接超时：无法访问缓存服务器',
-      shardIndex: 2, shardTotal: 3,
-      exceptionStack: 'java.net.SocketTimeoutException: Connect timed out\n\tat java.net.PlainSocketImpl.socketConnect(Native Method)\n\tat java.net.PlainSocketImpl.doConnect(PlainSocketImpl.java:199)'
-    },
-    {
-      logId: 1004, taskId: 3, executorAddress: '192.168.1.103:8080',
-      triggerTime: '2024-03-15 08:00:00', finishTime: '2024-03-15 08:05:12',
-      costMs: 312000, status: 1, result: '报表生成成功',
-      shardIndex: 0, shardTotal: 8
-    },
-    {
-      logId: 1005, taskId: 3, executorAddress: '192.168.1.104:8080',
-      triggerTime: '2024-03-15 08:00:00', finishTime: '2024-03-15 08:05:30',
-      costMs: 330000, status: 2, errorMsg: 'SQL执行超时：查询数据量过大',
-      shardIndex: 5, shardTotal: 8,
-      exceptionStack: 'java.sql.SQLTimeoutException: Timeout after 300 seconds\n\tat com.mysql.cj.jdbc.exceptions.SQLError.createSQLException(SQLError.java:1107)'
-    }
-  ]
-  total.value = 5
+// 加载任务名称映射，用于日志列表展示任务名称
+const loadTaskNameMap = async () => {
+  try {
+    const data = await getTaskList({ current: 1, size: 500 })
+    const records = data?.records || data?.list || []
+    const map = {}
+    records.forEach(item => {
+      map[item.taskId] = item.taskName
+    })
+    taskNameMap.value = map
+  } catch (e) {
+    taskNameMap.value = {}
+  }
 }
 
 // ==================== 事件处理 ====================
@@ -384,9 +380,9 @@ const handleRerun = async (row) => {
 
 // 批量重跑
 const handleBatchRerun = () => {
-  const failedLogs = selectedLogs.value.filter(log => log.status === 2)
+  const failedLogs = selectedLogs.value.filter(isRerunnable)
   if (failedLogs.length === 0) {
-    ElMessage.warning('请选择状态为"失败"的日志进行重跑')
+    ElMessage.warning('请选择状态为"失败""超时""重试耗尽"的日志进行重跑')
     return
   }
   rerunLogs.value = failedLogs
@@ -415,6 +411,7 @@ const confirmRerun = async () => {
 
 // ==================== 初始化 ====================
 onMounted(() => {
+  loadTaskNameMap()
   loadData()
 })
 </script>

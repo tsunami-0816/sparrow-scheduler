@@ -182,8 +182,8 @@ public class SchedulerTaskController {
         if (taskLog == null) {
             return Result.error(404, "日志不存在");
         }
-        SchedulerTask task = taskService.getByTaskId(taskLog.getTaskId());
-        schedulerEngine.registerTask(task);
+        // 重跑必须真正触发一次执行并写入新的执行日志，而不是仅重新注册调度
+        schedulerEngine.triggerOnceImmediately(taskLog.getTaskId());
         log.info("重跑任务: logId={}, taskId={}", logId, taskLog.getTaskId());
         return Result.success();
     }
@@ -201,9 +201,13 @@ public class SchedulerTaskController {
             if (taskLog == null) {
                 continue;
             }
-            SchedulerTask task = taskService.getByTaskId(taskLog.getTaskId());
-            schedulerEngine.registerTask(task);
-            count++;
+            try {
+                // 逐条真正触发执行，并各自生成新的执行日志
+                schedulerEngine.triggerOnceImmediately(taskLog.getTaskId());
+                count++;
+            } catch (Exception e) {
+                log.warn("批量重跑单条失败: logId={}, taskId={}", logId, taskLog.getTaskId(), e);
+            }
         }
         log.info("批量重跑任务: logIds={}, 成功数={}", logIds, count);
         return Result.success(count);

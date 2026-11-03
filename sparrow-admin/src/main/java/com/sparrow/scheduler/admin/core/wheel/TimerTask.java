@@ -117,6 +117,21 @@ public class TimerTask {
     }
 
     /**
+     * 判断任务是否到期（带容差）
+     * <p>
+     * 当任务剩余时间小于等于容差时，视为到期。
+     * 用于时间轮场景：任务从槽中取出时，若距 deadline 不足一个 tick 间隔，
+     * 直接触发而非重新入队等待下一个 tick，避免额外一圈的延迟。
+     *
+     * @param currentTime  当前时间戳
+     * @param toleranceMs  容差（毫秒），通常取时间轮 tick 间隔
+     * @return 是否到期
+     */
+    public boolean isExpired(long currentTime, long toleranceMs) {
+        return !cancelled.get() && (currentTime + toleranceMs) >= deadline;
+    }
+
+    /**
      * 获取剩余轮数
      *
      * @return 剩余轮数

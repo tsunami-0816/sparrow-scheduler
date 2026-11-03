@@ -224,7 +224,7 @@ public class RedisDistributedLock {
         int retryCount = 0;
 
         try {
-            while (System.currentTimeMillis() < acquireTimeout) {
+            while (true) {
                 // 执行Lua脚本加锁
                 Long result = redisTemplate.execute(
                         LOCK_SCRIPT,
@@ -254,6 +254,11 @@ public class RedisDistributedLock {
                     lockAcquireTime.putIfAbsent(getLockTimeKey(lockName, threadId), System.currentTimeMillis());
                     log.debug("重入分布式锁: lockName={}, threadId={}, count={}", lockName, threadId, newCount);
                     return true;
+                }
+
+                // waitTimeoutMs=0 时只尝试一次，不重试
+                if (System.currentTimeMillis() >= acquireTimeout) {
+                    break;
                 }
 
                 // 优化：指数退避，减少 Redis 交互次数

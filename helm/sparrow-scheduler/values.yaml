@@ -139,7 +139,7 @@ applicationConfig:
 # 前置：集群需已安装 prometheus-adapter 并注册该自定义指标
 # ============================================================
 autoscaling:
-  enabled: true
+  enabled: false  # B-7 拍板：去掉 HPA，由 replicaCount 固定副本数
   minReplicas: 2
   maxReplicas: 10
   targetCPUUtilizationPercentage: 70

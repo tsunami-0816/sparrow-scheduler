@@ -277,7 +277,10 @@ const loadData = async () => {
       calculateStats(tableData.value)
     }
   } catch (e) {
-    loadMockData()
+    tableData.value = []
+    total.value = 0
+    calculateStats([])
+    ElMessage.error('获取告警记录失败')
   } finally {
     loading.value = false
   }
@@ -298,48 +301,6 @@ const calculateStats = (list) => {
   stats.success = list.filter(r => r.status === 1).length
   stats.failed = list.filter(r => r.status === 2).length
   stats.suppressed = list.filter(r => r.status === 3).length
-}
-
-const loadMockData = () => {
-  tableData.value = [
-    {
-      recordId: 1001, title: '【任务失败】订单同步任务',
-      scenario: 'TASK_FAILURE', channel: 'DINGTALK', level: 'ERROR',
-      status: 1, targetType: 'TASK', targetId: 101,
-      errorMsg: '', createTime: '2024-03-15 14:30:05',
-      content: '告警类型：任务失败\n目标：订单同步任务\n时间：2024-03-15 14:30:00\n异常：NullPointerException at OrderService.sync()'
-    },
-    {
-      recordId: 1002, title: '【执行器离线】order-service-01',
-      scenario: 'EXECUTOR_OFFLINE', channel: 'EMAIL', level: 'WARN',
-      status: 1, targetType: 'EXECUTOR_APP', targetId: 1,
-      errorMsg: '', createTime: '2024-03-15 14:25:00',
-      content: '告警类型：执行器离线\n目标：应用1:192.168.1.10:9999\n时间：2024-03-15 14:25:00\n详情：超过90秒未收到心跳'
-    },
-    {
-      recordId: 1003, title: '【消息死信】延时队列消息',
-      scenario: 'DEAD_MESSAGE', channel: 'DINGTALK', level: 'WARN',
-      status: 2, targetType: 'GLOBAL', targetId: 0,
-      errorMsg: '钉钉返回错误：IP不在白名单中', createTime: '2024-03-15 14:10:00',
-      content: '告警类型：消息死信\n目标：全局\n时间：2024-03-15 14:10:00\n详情：topic=delay_topic, messageId=12345'
-    },
-    {
-      recordId: 1004, title: '【任务超时】报表导出',
-      scenario: 'TASK_TIMEOUT', channel: 'EMAIL', level: 'ERROR',
-      status: 3, targetType: 'TASK', targetId: 205,
-      errorMsg: '', createTime: '2024-03-15 14:05:00',
-      content: '告警类型：任务超时\n目标：报表导出任务\n时间：2024-03-15 14:05:00\n详情：执行超过300秒'
-    },
-    {
-      recordId: 1005, title: '【重试耗尽】库存同步',
-      scenario: 'MAX_RETRY_EXHAUSTED', channel: 'DINGTALK', level: 'ERROR',
-      status: 4, targetType: 'TASK', targetId: 308,
-      errorMsg: '', createTime: '2024-03-15 13:55:00',
-      content: '告警类型：恢复通知\n目标：库存同步任务\n时间：2024-03-15 13:55:00\n详情：任务已恢复正常执行'
-    }
-  ]
-  total.value = 12
-  calculateStats(tableData.value)
 }
 
 const handleSearch = () => {

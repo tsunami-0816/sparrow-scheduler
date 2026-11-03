@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 /**
@@ -130,10 +131,21 @@ public class RetryManager {
     public void markMaxRetryFailed(Long logId, int retryCount, String lastErrorMsg) {
         SchedulerTaskLog updateLog = new SchedulerTaskLog();
         updateLog.setLogId(logId);
-        updateLog.setFinishTime(LocalDateTime.now());
+        LocalDateTime finishTime = LocalDateTime.now();
+        updateLog.setFinishTime(finishTime);
         updateLog.setStatus(LogStatusEnum.MAX_RETRY_FAILED.getCode());
         updateLog.setRetryCount(retryCount);
         updateLog.setErrorMsg("重试次数已用尽: " + retryCount + "次。最后错误: " + lastErrorMsg);
+        // 终态失败也写入耗时，避免日志耗时列为空
+        updateLog.setCostMs(0L);
+        try {
+            SchedulerTaskLog origin = logMapper.selectById(logId);
+            if (origin != null && origin.getTriggerTime() != null) {
+                updateLog.setCostMs(Math.max(0L, Duration.between(origin.getTriggerTime(), finishTime).toMillis()));
+            }
+        } catch (Exception e) {
+            log.warn("[重试管理] 回算执行耗时失败: logId={}", logId, e);
+        }
 
         logMapper.updateById(updateLog);
 

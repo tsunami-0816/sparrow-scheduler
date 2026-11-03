@@ -254,7 +254,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, markRaw } from 'vue'
+import { ref, reactive, computed, onMounted, markRaw, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { PaginationTable, FormDialog } from '@/components'
@@ -375,6 +375,15 @@ const getExecutorName = (appId) => {
 }
 
 // ==================== Cron校验 ====================
+// 将后端返回的 UTC 时间字符串转换为本地时间显示
+const formatLocalTime = (timeStr) => {
+  if (!timeStr) return ''
+  const date = new Date(timeStr)
+  if (Number.isNaN(date.getTime())) return timeStr
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
 const handleCronValidate = async () => {
   if (!formData.cronExpression) {
     cronValid.value = null
@@ -388,7 +397,7 @@ const handleCronValidate = async () => {
     
     if (result.valid) {
       const nextTime = await getCronNextTime(formData.cronExpression)
-      nextExecTime.value = nextTime.nextTime || ''
+      nextExecTime.value = formatLocalTime(nextTime.nextTime)
     } else {
       nextExecTime.value = ''
     }
@@ -398,6 +407,23 @@ const handleCronValidate = async () => {
     nextExecTime.value = cronValid.value ? '（请在后端查看详细时间）' : ''
   }
 }
+
+// Cron 表达式输入防抖校验：输入变化后自动校验（保留失焦校验作为兜底）
+let cronValidateTimer = null
+watch(
+  () => formData.cronExpression,
+  () => {
+    if (cronValidateTimer) clearTimeout(cronValidateTimer)
+    if (!formData.cronExpression) {
+      cronValid.value = null
+      nextExecTime.value = ''
+      return
+    }
+    cronValidateTimer = setTimeout(() => {
+      handleCronValidate()
+    }, 500)
+  }
+)
 
 // 简单的Cron格式校验
 const simpleCronValidate = (cron) => {
@@ -416,8 +442,9 @@ const loadData = async () => {
       total.value = data.total || 0
     }
   } catch (e) {
-    // 离线状态使用模拟数据
-    loadMockData()
+    tableData.value = []
+    total.value = 0
+    ElMessage.error('获取任务列表失败')
   } finally {
     loading.value = false
   }
@@ -429,41 +456,8 @@ const loadExecutorList = async () => {
     const data = await getExecutorList()
     executorList.value = data || []
   } catch (e) {
-    // 离线状态使用模拟数据
-    executorList.value = [
-      { appId: 1, appName: '订单服务' },
-      { appId: 2, appName: '用户服务' },
-      { appId: 3, appName: '通知服务' }
-    ]
+    executorList.value = []
   }
-}
-
-// 模拟数据
-const loadMockData = () => {
-  tableData.value = [
-    { 
-      taskId: 1, taskName: '数据同步任务', taskType: 'CRON', 
-      cronExpression: '0 0/30 * * * ?', executorAppId: 1,
-      routeStrategy: 'FIRST', blockStrategy: 'DISCARD',
-      retryCount: 3, timeoutSeconds: 60, status: 1,
-      createTime: '2024-03-15 10:00:00'
-    },
-    { 
-      taskId: 2, taskName: '缓存刷新任务', taskType: 'CRON', 
-      cronExpression: '0 */5 * * * ?', executorAppId: 2,
-      routeStrategy: 'BROADCAST', blockStrategy: 'EXECUTE',
-      retryCount: 0, timeoutSeconds: 30, status: 1,
-      createTime: '2024-03-14 15:30:00'
-    },
-    { 
-      taskId: 3, taskName: '报表生成任务', taskType: 'FIXED_RATE', 
-      executorAppId: 3, retryInterval: 3600,
-      routeStrategy: 'SHARDING', shardCount: 8, weightSharding: true,
-      blockStrategy: 'OVERWRITE', retryCount: 2, timeoutSeconds: 120,
-      status: 0, createTime: '2024-03-13 08:00:00'
-    }
-  ]
-  total.value = 3
 }
 
 // ==================== 事件处理 ====================

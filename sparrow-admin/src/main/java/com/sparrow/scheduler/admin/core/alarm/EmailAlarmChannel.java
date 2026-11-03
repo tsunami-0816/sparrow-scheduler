@@ -6,6 +6,7 @@ import com.sparrow.scheduler.common.monitor.MetricsManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -15,10 +16,14 @@ import jakarta.mail.internet.MimeMessage;
 
 /**
  * 邮件告警渠道
+ * <p>
+ * 仅在配置了 SMTP（spring.mail.host）时注册；未配置邮件时自动跳过，
+ * 避免 JavaMailSender bean 缺失导致应用启动失败。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnBean(JavaMailSender.class)
 public class EmailAlarmChannel implements AlarmChannel {
 
     private final JavaMailSender mailSender;

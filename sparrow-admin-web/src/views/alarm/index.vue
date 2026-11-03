@@ -321,37 +321,12 @@ const loadData = async () => {
       total.value = data.total || 0
     }
   } catch (e) {
-    loadMockData()
+    tableData.value = []
+    total.value = 0
+    ElMessage.error('获取告警配置列表失败')
   } finally {
     loading.value = false
   }
-}
-
-const loadMockData = () => {
-  tableData.value = [
-    {
-      configId: 1, configName: '核心任务失败告警', scenario: 'TASK_FAILURE,TASK_TIMEOUT',
-      channel: 'DINGTALK', webhookUrl: 'https://oapi.dingtalk.com/robot/send?access_token=xxx',
-      secret: '', atMobiles: '13800138000,13900139000', emailTo: '', emailCc: '',
-      emailSubject: '', silencePeriod: 300, enabled: 1, targetType: 'GLOBAL', targetId: 0,
-      remark: '所有核心任务'
-    },
-    {
-      configId: 2, configName: '执行器离线邮件', scenario: 'EXECUTOR_OFFLINE',
-      channel: 'EMAIL', webhookUrl: '', secret: '', atMobiles: '',
-      emailTo: 'admin@example.com,ops@example.com', emailCc: 'manager@example.com',
-      emailSubject: '【调度中心告警】', silencePeriod: 600, enabled: 1, targetType: 'EXECUTOR_APP',
-      targetId: 1, remark: ''
-    },
-    {
-      configId: 3, configName: '死信队列告警', scenario: 'DEAD_MESSAGE',
-      channel: 'DINGTALK', webhookUrl: 'https://oapi.dingtalk.com/robot/send?access_token=yyy',
-      secret: 'SECxxx', atMobiles: '', emailTo: '', emailCc: '',
-      emailSubject: '', silencePeriod: 1800, enabled: 0, targetType: 'GLOBAL', targetId: 0,
-      remark: ''
-    }
-  ]
-  total.value = 3
 }
 
 const handleSearch = () => {

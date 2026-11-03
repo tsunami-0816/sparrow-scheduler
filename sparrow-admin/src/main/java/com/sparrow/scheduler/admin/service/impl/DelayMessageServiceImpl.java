@@ -185,7 +185,8 @@ public class DelayMessageServiceImpl extends BaseServiceImpl<DelayMessageMapper,
         message.setBizId(dto.getBizId());
         message.setBody(dto.getBody());
         message.setDelayMs(dto.getDelayMs());
-        message.setExpectTriggerTime(LocalDateTime.now().plusSeconds(dto.getDelayMs() / 1000));
+        // 用 plusNanos 保留 delayMs 的毫秒精度，避免 plusSeconds(delayMs/1000) 截断小数毫秒
+        message.setExpectTriggerTime(LocalDateTime.now().plusNanos(dto.getDelayMs() * 1_000_000L));
         message.setStatus(DelayMessageStatusEnum.PENDING.getCode());
         message.setRetryCount(0);
         message.setMaxRetry(dto.getMaxRetry() != null ? dto.getMaxRetry() : DEFAULT_MAX_RETRY);
@@ -588,9 +589,7 @@ public class DelayMessageServiceImpl extends BaseServiceImpl<DelayMessageMapper,
             wrapper.le(DelayMessage::getCreateTime, queryDTO.getEndTime());
         }
 
-        // 过滤掉已取消的消息（status = -1）
-        wrapper.ne(DelayMessage::getStatus, -1);
-
+        // 已取消（status = -1）的消息也需要在列表中可见，便于用户确认取消结果
         wrapper.orderByDesc(DelayMessage::getCreateTime);
 
         return super.page(page, wrapper);

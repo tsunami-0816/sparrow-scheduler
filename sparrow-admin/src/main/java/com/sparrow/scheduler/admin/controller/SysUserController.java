@@ -67,6 +67,13 @@ public class SysUserController {
     @DeleteMapping("/{userId}")
     @Operation(summary = "删除用户")
     public Result<Void> delete(@PathVariable Long userId) {
+        AdminUser user = adminUserService.getById(userId);
+        if (user == null) {
+            return Result.error(404, "用户不存在");
+        }
+        if ("admin".equalsIgnoreCase(user.getUsername())) {
+            return Result.error(400, "管理员账号不可删除");
+        }
         adminUserService.removeById(userId);
         log.info("删除用户: {}", userId);
         return Result.success();
@@ -75,6 +82,12 @@ public class SysUserController {
     @DeleteMapping("/batch")
     @Operation(summary = "批量删除用户")
     public Result<Void> deleteBatch(@RequestBody List<Long> userIds) {
+        List<AdminUser> users = adminUserService.listByIds(userIds);
+        boolean containsAdmin = users.stream()
+                .anyMatch(u -> "admin".equalsIgnoreCase(u.getUsername()));
+        if (containsAdmin) {
+            return Result.error(400, "管理员账号不可删除");
+        }
         adminUserService.removeByIds(userIds);
         log.info("批量删除用户: {}", userIds);
         return Result.success();

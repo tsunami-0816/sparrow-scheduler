@@ -19,8 +19,11 @@ public class InitProperties {
 
     /**
      * 管理员密码（明文，启动时自动加密存储）
+     * <p>
+     * ⚠️ 生产环境必须通过 {@code sparrow.security.init.password} 配置，
+     * 留空或使用弱密码（123456/admin/password 等）时 DataInitializer 会打 WARN 提醒。
      */
-    private String password = "123456";
+    private String password = "";
 
     /**
      * 管理员角色

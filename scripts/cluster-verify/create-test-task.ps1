@@ -10,7 +10,7 @@
 param(
     [string]$AdminUrl = "http://localhost:8080",
     [string]$Username = "admin",
-    [string]$Password = "123456"
+    [string]$Password = "123456"  # ⚠️ 示例密码，请通过 -Password 参数传入实际密码
 )
 
 $ErrorActionPreference = "Stop"

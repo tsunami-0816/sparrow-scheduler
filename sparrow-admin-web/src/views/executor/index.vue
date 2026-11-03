@@ -153,7 +153,7 @@
         <el-table-column prop="nodeId" label="节点ID" width="80" />
         <el-table-column prop="address" label="节点地址" min-width="180">
           <template #default="{ row }">
-            <el-link type="primary" :underline="false">{{ row.address }}</el-link>
+            <el-link type="primary" underline="never">{{ row.address }}</el-link>
           </template>
         </el-table-column>
         <el-table-column prop="weight" label="权重" width="80" align="center">
@@ -302,31 +302,12 @@ const loadData = async () => {
       total.value = data.total || 0
     }
   } catch (e) {
-    loadMockData()
+    tableData.value = []
+    total.value = 0
+    ElMessage.error('获取执行器应用列表失败')
   } finally {
     loading.value = false
   }
-}
-
-const loadMockData = () => {
-  tableData.value = [
-    {
-      appId: 1, appName: 'order-service', appDesc: '订单服务执行器',
-      routeStrategy: 'ROUND_ROBIN', onlineNodeCount: 3, totalNodeCount: 3,
-      status: 1, createTime: '2024-03-01 10:00:00'
-    },
-    {
-      appId: 2, appName: 'payment-service', appDesc: '支付服务执行器',
-      routeStrategy: 'CONSISTENT_HASH', onlineNodeCount: 2, totalNodeCount: 4,
-      status: 1, createTime: '2024-03-02 14:30:00'
-    },
-    {
-      appId: 3, appName: 'report-service', appDesc: '报表生成服务',
-      routeStrategy: 'LEAST_BUSY', onlineNodeCount: 0, totalNodeCount: 2,
-      status: 0, createTime: '2024-03-05 09:15:00'
-    }
-  ]
-  total.value = 3
 }
 
 const handleSearch = () => {
@@ -454,33 +435,11 @@ const loadNodes = async () => {
     const data = await getExecutorNodeList(currentApp.value.appId)
     nodeData.value = data || []
   } catch (e) {
-    loadMockNodes()
+    nodeData.value = []
+    ElMessage.error('获取节点列表失败')
   } finally {
     nodeLoading.value = false
   }
-}
-
-const loadMockNodes = () => {
-  const mockMap = {
-    1: [
-      { nodeId: 101, address: '192.168.1.10:9999', weight: 1, lastHeartbeat: '2024-03-15 14:30:00', status: 1 },
-      { nodeId: 102, address: '192.168.1.11:9999', weight: 2, lastHeartbeat: '2024-03-15 14:30:01', status: 1 },
-      { nodeId: 103, address: '192.168.1.12:9999', weight: 1, lastHeartbeat: '2024-03-15 14:28:00', status: 0 }
-    ],
-    2: [
-      { nodeId: 201, address: '192.168.2.10:9999', weight: 1, lastHeartbeat: '2024-03-15 14:30:00', status: 1 },
-      { nodeId: 202, address: '192.168.2.11:9999', weight: 1, lastHeartbeat: '2024-03-15 14:25:00', status: 0 },
-      { nodeId: 203, address: '192.168.2.12:9999', weight: 3, lastHeartbeat: '2024-03-15 14:30:02', status: 1 },
-      { nodeId: 204, address: '192.168.2.13:9999', weight: 1, lastHeartbeat: '2024-03-15 14:20:00', status: 0 }
-    ],
-    3: [
-      { nodeId: 301, address: '192.168.3.10:9999', weight: 1, lastHeartbeat: '2024-03-15 12:00:00', status: 0 },
-      { nodeId: 302, address: '192.168.3.11:9999', weight: 1, lastHeartbeat: '2024-03-15 12:01:00', status: 0 }
-    ]
-  }
-  nodeData.value = mockMap[currentApp.value.appId] || [
-    { nodeId: 999, address: '192.168.0.1:9999', weight: 1, lastHeartbeat: '-', status: 0 }
-  ]
 }
 
 // ==================== 节点状态 ====================

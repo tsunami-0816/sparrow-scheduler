@@ -58,6 +58,12 @@ const routes = [
         meta: { title: '告警配置', icon: 'Bell' }
       },
       {
+        path: 'alarm/record',
+        name: 'AlarmRecord',
+        component: () => import('@/views/alarm/record.vue'),
+        meta: { title: '告警记录', icon: 'Tickets' }
+      },
+      {
         path: 'user',
         name: 'User',
         component: () => import('@/views/user/index.vue'),

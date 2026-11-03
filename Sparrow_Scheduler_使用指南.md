@@ -241,7 +241,7 @@ mysql -u root -p < sparrow-admin/src/main/resources/db/schema.sql
 
 **脚本包含内容**：
 - 创建 8 张业务表（任务、日志、消息、执行器、用户、告警等）
-- 初始化默认管理员账号：`admin / 123456`
+- 初始化默认管理员账号：`admin / 123456`（⚠️ 示例密码，生产环境必须通过 `sparrow.security.init.password` 修改为强密码）
 
 ### 4.4 编译项目
 
@@ -315,7 +315,7 @@ npm run dev
 
 **登录账号**：
 - 用户名：`admin`
-- 密码：`123456`
+- 密码：`123456`（⚠️ 示例密码，生产环境必须通过 `INIT_ADMIN_PASSWORD` 环境变量修改为强密码）
 
 ### 4.7 启动测试执行器（可选）
 
@@ -505,7 +505,7 @@ sparrow:
 
     init:
       username: admin                 # 初始管理员用户名
-      password: "123456"              # 初始管理员密码
+      password: "123456"              # 初始管理员密码（⚠️ 示例密码，请修改为强密码）
       role: ADMIN                     # 初始角色
 ```
 
@@ -621,7 +621,7 @@ server: {
 # 请求
 curl -X POST http://localhost:8088/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"123456"}'
+  -d '{"username":"admin","password":"123456"}'  # ⚠️ 示例密码，请替换为实际密码
 
 # 响应
 {
@@ -1528,10 +1528,10 @@ nohup java \
   --spring.profiles.active=prod \
   --server.port=${SERVER_PORT} \
   --DB_USERNAME=sparrow_user \
-  --DB_PASSWORD='StrongPassword@123' \
+  --DB_PASSWORD='StrongPassword@123' \          # ⚠️ 示例密码，请修改
   --REDIS_HOST=redis-cluster.example.com \
   --REDIS_PORT=6380 \
-  --REDIS_PASSWORD='RedisPass@456' \
+  --REDIS_PASSWORD='RedisPass@456' \             # ⚠️ 示例密码，请修改
   --sparrow.security.jwt.secret='YourSuperSecretKey-AtLeast256Bits-LongString' \
   > logs/startup.log 2>&1 &
 
@@ -1951,7 +1951,7 @@ location / {
 
 | 项目 | 默认值 | 说明 |
 |------|--------|------|
-| 管理员账号 | admin / 123456 | 首次登录后请立即修改 |
+| 管理员账号 | admin / 123456 | ⚠️ 示例密码，生产必须通过 `INIT_ADMIN_PASSWORD` 修改 |
 | 调度中心端口 | 8088 | - |
 | 前端开发端口 | 3008 | - |
 | 测试执行器端口 | 9999 | - |

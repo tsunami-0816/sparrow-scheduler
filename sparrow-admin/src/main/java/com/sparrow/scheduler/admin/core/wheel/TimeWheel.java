@@ -118,8 +118,9 @@ public class TimeWheel {
         try {
             // 计算剩余轮数（任务需要经过几轮才能到期）
             int rounds = (int) (remainingMs / totalDurationMs);
-            // 计算槽位索引
-            int slotIndex = (int) ((currentPointer + remainingMs / intervalMs) % slots.length);
+            // 计算槽位索引（向上取整，避免 0<remainingMs<intervalMs 时被放回当前已处理槽导致延迟一整圈）
+            int slotsToAdvance = (int) Math.ceil((double) remainingMs / intervalMs);
+            int slotIndex = (currentPointer + slotsToAdvance) % slots.length;
 
             // 设置任务的剩余轮数
             task.setRemainingRounds(rounds);

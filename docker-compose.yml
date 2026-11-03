@@ -38,7 +38,7 @@
 #   docker compose down -v
 #
 # 访问：
-#   前端：     http://localhost:3000    （admin / 123456）
+#   前端：     http://localhost:3000    （admin / 示例密码，生产请修改 INIT_ADMIN_PASSWORD）
 #   后端API：  http://localhost:8080/api/**
 #   健康检查： http://localhost:8080/actuator/health
 #   Swagger：  http://localhost:8080/swagger-ui.html
@@ -153,7 +153,7 @@ services:
       SPARROW_ADMIN_ADDRESS: ${SPARROW_ADMIN_ADDRESS:-http://localhost:8080}
       # 初始管理员账号（仅首次启动生效）
       INIT_ADMIN_USERNAME: ${INIT_ADMIN_USERNAME:-admin}
-      INIT_ADMIN_PASSWORD: ${INIT_ADMIN_PASSWORD:-CHANGE-ME-FIRST-LOGIN}
+      INIT_ADMIN_PASSWORD: ${INIT_ADMIN_PASSWORD:-}    # 生产必须设置，留空启动时 WARN
       # 邮件告警（⚠️ 无真实 SMTP 时全部留空，mail 健康检查已禁用）
       MAIL_HOST: ${MAIL_HOST:-}
       MAIL_PORT: ${MAIL_PORT:-587}

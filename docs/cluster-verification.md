@@ -385,7 +385,7 @@ Select-String -Path scripts\cluster-verify\logs\node2-8081.log -Pattern "registe
 # 1. 检查任务状态
 # 登录获取Token
 $token = (Invoke-RestMethod -Uri "http://localhost:8080/api/auth/login" `
-    -Method Post -Body '{"username":"admin","password":"123456"}' `
+    -Method Post -Body '{"username":"admin","password":"123456"}' `   # ⚠️ 示例密码，请替换为实际密码
     -ContentType "application/json").data.token
 
 # 查询任务列表

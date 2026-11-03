@@ -126,7 +126,8 @@ public class MultiLayerTimeWheel {
     public MultiLayerTimeWheel(SnowflakeIdGenerator idGenerator) {
         this.idGenerator = idGenerator;
         // 初始化三层时间轮
-        this.secondWheel = new TimeWheel(60, 1000L);        // 60槽，每槽1秒
+        // 秒轮：120槽 × 500ms = 60秒（tick=500ms，保证延时消息 P99 漂移 < 500ms）
+        this.secondWheel = new TimeWheel(120, 500L);
         this.minuteWheel = new TimeWheel(60, 60_000L);     // 60槽，每槽60秒
         this.hourWheel = new TimeWheel(24, 3_600_000L);    // 24槽，每槽3600秒
     }
@@ -149,8 +150,9 @@ public class MultiLayerTimeWheel {
             return t;
         });
 
-        // 固定1秒频率推进
-        advanceFuture = scheduler.scheduleAtFixedRate(this::advanceSecondWheel, 1, 1, TimeUnit.SECONDS);
+        // 固定 500ms 频率推进（与秒轮 intervalMs 一致，保证漂移 < 500ms）
+        advanceFuture = scheduler.scheduleAtFixedRate(
+                this::advanceSecondWheel, 500, 500, TimeUnit.MILLISECONDS);
 
         // === 埋点7：定时更新待执行任务数 ===
         scheduler.scheduleAtFixedRate(() -> {
@@ -495,12 +497,15 @@ public class MultiLayerTimeWheel {
         List<TimerTask> expiredTasks = new ArrayList<>(Math.min(tasks.size(), 2048));
         List<TimerTask> pendingReallocate = new ArrayList<>(Math.min(tasks.size() / 2, 1024));
 
+        // 容差 = 秒轮 tick 间隔：取出的任务若距 deadline 不足一个 tick，直接触发，
+        // 避免因严格 isExpired 判断导致消息被重新入队、多等一整圈。
+        long expireToleranceMs = secondWheel.getIntervalMs();
         for (TimerTask task : tasks) {
             if (task.isCancelled()) {
                 taskRegistry.remove(task.getTaskId());
                 continue;
             }
-            if (task.isExpired(currentTime)) {
+            if (task.isExpired(currentTime, expireToleranceMs)) {
                 expiredTasks.add(task);
             } else {
                 pendingReallocate.add(task);

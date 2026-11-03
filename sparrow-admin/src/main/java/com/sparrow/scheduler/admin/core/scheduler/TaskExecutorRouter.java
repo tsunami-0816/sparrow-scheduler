@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
@@ -177,6 +178,9 @@ public class TaskExecutorRouter {
             List<ExecutorNode> onlineNodes = getOnlineNodes(task.getExecutorAppId());
             if (onlineNodes.isEmpty()) {
                 log.warn("No online executor nodes for appId: {}", task.getExecutorAppId());
+                // 无可用节点时同样落一条失败日志，避免执行记录凭空消失
+                Long logId = createExecutionLog(task, params);
+                updateLogFailed(logId, null, "无可用执行器节点");
                 MetricsManager.recordTaskTrigger(task.getTaskType(), "no_executor");
                 return;
             }
@@ -974,9 +978,12 @@ public class TaskExecutorRouter {
         SchedulerTaskLog taskLog = new SchedulerTaskLog();
         taskLog.setLogId(logId);
         taskLog.setExecutorAddress(executorAddress);
-        taskLog.setFinishTime(LocalDateTime.now());
+        LocalDateTime finishTime = LocalDateTime.now();
+        taskLog.setFinishTime(finishTime);
         taskLog.setStatus(2);
         taskLog.setErrorMsg(errorMsg);
+        // 失败路径同样写入耗时，避免执行日志耗时列长期为空
+        fillCostMsIfAbsent(taskLog, logId, finishTime);
 
         logMapper.updateById(taskLog);
     }
@@ -984,14 +991,37 @@ public class TaskExecutorRouter {
     public void updateLogByCallback(Long logId, Integer status, Long costMs, String result, String errorMsg) {
         SchedulerTaskLog taskLog = new SchedulerTaskLog();
         taskLog.setLogId(logId);
-        taskLog.setFinishTime(LocalDateTime.now());
+        LocalDateTime finishTime = LocalDateTime.now();
+        taskLog.setFinishTime(finishTime);
         taskLog.setCostMs(costMs);
         taskLog.setStatus(status);
         taskLog.setResult(result);
         taskLog.setErrorMsg(errorMsg);
+        if (costMs == null) {
+            fillCostMsIfAbsent(taskLog, logId, finishTime);
+        }
 
         logMapper.updateById(taskLog);
         log.debug("Log updated by callback: logId={}, status={}", logId, status);
+    }
+
+    /**
+     * 若未提供耗时，则按「完成时间 - 触发时间」回算，避免日志耗时字段为空。
+     */
+    private void fillCostMsIfAbsent(SchedulerTaskLog taskLog, Long logId, LocalDateTime finishTime) {
+        if (taskLog.getCostMs() != null || logId == null) {
+            return;
+        }
+        // 兜底：先写 0，避免查不到原始日志时耗时列仍为 NULL
+        taskLog.setCostMs(0L);
+        try {
+            SchedulerTaskLog origin = logMapper.selectById(logId);
+            if (origin != null && origin.getTriggerTime() != null) {
+                taskLog.setCostMs(Math.max(0L, Duration.between(origin.getTriggerTime(), finishTime).toMillis()));
+            }
+        } catch (Exception e) {
+            log.warn("回算执行耗时失败: logId={}", logId, e);
+        }
     }
 
     // ==================== 内部类 ====================

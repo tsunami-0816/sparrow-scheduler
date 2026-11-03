@@ -63,7 +63,7 @@
             <el-form-item>
               <div class="login-options">
                 <el-checkbox v-model="loginForm.rememberMe">记住密码</el-checkbox>
-                <el-link type="primary" :underline="false">忘记密码？</el-link>
+                <el-link type="primary" underline="never">忘记密码？</el-link>
               </div>
             </el-form-item>
 
@@ -81,7 +81,7 @@
 
           <div class="login-tip">
             <el-icon><InfoFilled /></el-icon>
-            <span>默认账号：admin / 123456</span>
+            <span>账号密码请参考部署文档中的环境变量配置</span>
           </div>
         </div>
       </div>

@@ -46,7 +46,7 @@ sparrow:
       expiration: ${JWT_EXPIRATION:86400}
     init:
       username: ${INIT_ADMIN_USERNAME:admin}
-      password: ${INIT_ADMIN_PASSWORD:CHANGE-ME-FIRST-LOGIN}
+      password: ${INIT_ADMIN_PASSWORD:}    # 生产环境必须设置 INIT_ADMIN_PASSWORD，否则启动 WARN
       role: ADMIN
 
 # Actuator 健康检查

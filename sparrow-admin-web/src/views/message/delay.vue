@@ -15,6 +15,7 @@
             <el-option label="处理中" :value="1" />
             <el-option label="成功" :value="2" />
             <el-option label="失败" :value="3" />
+            <el-option label="已取消" :value="-1" />
           </el-select>
         </el-form-item>
         <el-form-item label="创建时间">
@@ -236,6 +237,7 @@ const currentDetail = ref(null)
 
 // 状态标签配置
 const statusConfig = {
+  '-1': { text: '已取消', type: 'info' },
   0: { text: '待触发', type: 'info' },
   1: { text: '处理中', type: 'warning' },
   2: { text: '成功', type: 'success' },

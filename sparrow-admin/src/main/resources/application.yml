@@ -112,5 +112,5 @@ sparrow:
     # 初始管理员账号（仅首次启动、数据库无 admin 用户时生效）
     init:
       username: ${INIT_ADMIN_USERNAME:admin}
-      password: ${INIT_ADMIN_PASSWORD:CHANGE-ME-FIRST-LOGIN}
+      password: ${INIT_ADMIN_PASSWORD:}    # 留空则启动时打 WARN，生产必须设置 INIT_ADMIN_PASSWORD
       role: ADMIN
