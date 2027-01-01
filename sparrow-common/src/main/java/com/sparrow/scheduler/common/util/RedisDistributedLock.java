@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -88,23 +89,19 @@ public class RedisDistributedLock {
 
     /**
      * 释放锁Lua脚本：
-     * 1. 检查锁是否属于当前线程
-     * 2. 如果计数大于1，减少计数并续期
-     * 3. 如果计数等于1，删除key并返回1
-     * 4. 否则返回0（不属于当前线程）
+     * 1. 检查锁是否属于当前线程（token 一致）
+     * 2. 属于则删除锁 key 及历史遗留 count key 并返回1
+     * 3. 否则返回0（不属于当前线程）
+     * <p>
+     * 注：LOCK_SCRIPT 从未写入 Redis count key，可重入计数由本地 lockCountMap 承担；
+     * v1 原脚本的 HGET/HSET 缺少 field 且用 + 拼接字符串，仅 token 修复后才走到该分支必然报错，
+     * 本轮按最小半径删除该死分支，仅保留 token 校验删除。
      */
     private static final DefaultRedisScript<Long> UNLOCK_SCRIPT = new DefaultRedisScript<>(
             "if (redis.call('GET', KEYS[1]) == ARGV[1]) then " +
-                    "local count = tonumber(redis.call('HGET', KEYS[1] + ':count')); " +
-                    "if (count == nil or count <= 1) then " +
                     "redis.call('DEL', KEYS[1]); " +
-                    "redis.call('DEL', KEYS[1] + ':count'); " +
+                    "redis.call('DEL', KEYS[1] .. ':count'); " +
                     "return 1; " +
-                    "else " +
-                    "redis.call('HSET', KEYS[1] + ':count', count - 1); " +
-                    "redis.call('EXPIRE', KEYS[1], ARGV[2]); " +
-                    "return 2; " +
-                    "end; " +
                     "else " +
                     "return 0; " +
                     "end;",
@@ -148,6 +145,12 @@ public class RedisDistributedLock {
      * 锁持有时间记录：key=lockName+threadId, value=获取时间戳
      */
     private final Map<String, Long> lockAcquireTime = new ConcurrentHashMap<>();
+
+    /**
+     * 本次持锁 token 存储：key=lockName+token+threadId, value=加锁时生成的唯一 lockValue
+     * unlock 与看门狗续期必须复用同一 token，否则 Lua 校验会失败
+     */
+    private final Map<String, String> lockValueMap = new ConcurrentHashMap<>();
 
     /**
      * 看门狗定时线程池（单线程，守护线程）
@@ -216,7 +219,12 @@ public class RedisDistributedLock {
         // 生成锁的唯一标识：lockName + 线程ID
         String lockKey = buildLockKey(lockName);
         String threadId = String.valueOf(Thread.currentThread().getId());
-        String lockValue = threadId + ":" + System.currentTimeMillis();
+        String tokenKey = getLockValueKey(lockName, threadId);
+        // 同一线程重入时复用当前 token，首次/释放后再获取使用新 UUID
+        String lockValue = lockValueMap.get(tokenKey);
+        if (lockValue == null) {
+            lockValue = generateLockValue(threadId);
+        }
 
         long startTime = System.currentTimeMillis();
         long acquireTimeout = startTime + waitTimeoutMs;
@@ -235,17 +243,19 @@ public class RedisDistributedLock {
                 );
 
                 if (result != null && result == 1L) {
-                    // 首次获取锁成功
+                    // 首次获取锁成功：保存本次 token，释放与续期全程复用
+                    lockValueMap.put(tokenKey, lockValue);
                     lockCountMap.put(getLockCountKey(lockName, threadId), new AtomicLong(1));
                     lockAcquireTime.put(getLockTimeKey(lockName, threadId), System.currentTimeMillis());
-                    // 启动看门狗续期
-                    startWatchdog(lockName, threadId, expireMs);
+                    // 启动看门狗续期（使用同一 token）
+                    startWatchdog(lockName, threadId, lockValue, expireMs);
                     // 记录成功指标
                     meterRegistry.counter("distributed_lock_acquire_total", "result", "success").increment();
                     log.debug("获取分布式锁成功: lockName={}, threadId={}, retryCount={}", lockName, threadId, retryCount);
                     return true;
                 } else if (result != null && result == 2L) {
-                    // 可重入：增加计数
+                    // 可重入：复用已持有 token，增加计数
+                    lockValueMap.putIfAbsent(tokenKey, lockValue);
                     AtomicLong count = lockCountMap.computeIfAbsent(
                             getLockCountKey(lockName, threadId),
                             k -> new AtomicLong(0)
@@ -293,7 +303,12 @@ public class RedisDistributedLock {
     public boolean unlock(String lockName) {
         String lockKey = buildLockKey(lockName);
         String threadId = String.valueOf(Thread.currentThread().getId());
-        String lockValue = threadId + ":" + System.currentTimeMillis();
+        String tokenKey = getLockValueKey(lockName, threadId);
+        String lockValue = lockValueMap.get(tokenKey);
+        if (lockValue == null) {
+            log.warn("释放分布式锁失败（当前线程未持有锁或token已清理）: lockName={}, threadId={}", lockName, threadId);
+            return false;
+        }
 
         try {
             Long result = redisTemplate.execute(
@@ -314,7 +329,9 @@ public class RedisDistributedLock {
                 log.debug("减少锁计数: lockName={}, threadId={}", lockName, threadId);
                 return true;
             } else {
-                log.warn("释放分布式锁失败（非锁持有者）: lockName={}, threadId={}", lockName, threadId);
+                log.warn("释放分布式锁失败（非锁持有者或锁已过期）: lockName={}, threadId={}", lockName, threadId);
+                // 当前 token 已不再持有 Redis 锁，清理本地 token/看门狗，避免继续空转
+                cleanupLockResources(lockName, threadId);
                 return false;
             }
 
@@ -339,6 +356,9 @@ public class RedisDistributedLock {
 
         // 清理计数
         lockCountMap.remove(getLockCountKey(lockName, threadId));
+
+        // 清理本次持锁 token（防止下次获取复用旧 token）
+        lockValueMap.remove(getLockValueKey(lockName, threadId));
 
         // 记录持有时间
         recordHoldTime(lockName, threadId);
@@ -369,12 +389,12 @@ public class RedisDistributedLock {
      *
      * @param lockName 锁名称
      * @param threadId 线程ID
+     * @param lockValue 加锁时生成的 token（续期必须复用同一 token）
      * @param expireMs 锁过期时间
      */
-    private void startWatchdog(String lockName, String threadId, long expireMs) {
+    private void startWatchdog(String lockName, String threadId, String lockValue, long expireMs) {
         long renewInterval = expireMs / RENEW_RATIO;
         String lockKey = buildLockKey(lockName);
-        String lockValue = threadId + ":" + System.currentTimeMillis();
 
         ScheduledFuture<?> future = watchdogExecutor.scheduleAtFixedRate(() -> {
             try {
@@ -386,12 +406,13 @@ public class RedisDistributedLock {
                 );
 
                 if (result == null || result != 1L) {
-                    // 锁已过期或被其他线程释放，停止续期
+                    // 锁已过期或被其他线程释放，停止续期并清理本地 token
                     log.warn("看门狗续期失败，锁可能已过期: lockName={}", lockName);
                     ScheduledFuture<?> f = watchdogTasks.remove(getLockWatchdogKey(lockName, threadId));
                     if (f != null) {
                         f.cancel(false);
                     }
+                    lockValueMap.remove(getLockValueKey(lockName, threadId), lockValue);
                 }
             } catch (Exception e) {
                 log.error("看门狗续期异常: lockName={}", lockName, e);
@@ -428,6 +449,20 @@ public class RedisDistributedLock {
      */
     private String getLockWatchdogKey(String lockName, String threadId) {
         return lockName + ":watchdog:" + threadId;
+    }
+
+    /**
+     * 构建本次持锁 token 存储Key
+     */
+    private String getLockValueKey(String lockName, String threadId) {
+        return lockName + ":token:" + threadId;
+    }
+
+    /**
+     * 生成全局唯一的锁 token（线程ID + UUID，避免毫秒时间戳碰撞与重试复用）
+     */
+    private String generateLockValue(String threadId) {
+        return threadId + ":" + UUID.randomUUID();
     }
 
     /**
